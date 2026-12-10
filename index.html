@@ -1,0 +1,409 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta name="theme-color" content="#101827">
+<link rel="manifest" href="./manifest.json">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WordBox</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    background: #101827;
+    color: white;
+    font-family: Arial;
+    padding: 16px;
+    margin: 0;
+}
+
+h1 {
+    color: #60a5fa;
+    text-align: center;
+}
+
+.box, .panel {
+    background: #263449;
+    padding: 18px;
+    margin: 14px 0;
+    border-radius: 14px;
+}
+
+input {
+    width: 100%;
+    padding: 14px;
+    margin: 7px 0;
+    border-radius: 9px;
+    border: none;
+    font-size: 16px;
+}
+
+button {
+    background: #3b82f6;
+    color: white;
+    border: none;
+    padding: 13px;
+    border-radius: 9px;
+    margin-top: 8px;
+    font-size: 15px;
+}
+
+.box button { width: 100%; }
+
+.secondary { background: #475569; }
+.danger { background: #dc4444; }
+.success { background: #159b67; }
+
+.word {
+    background: #35465f;
+    padding: 13px;
+    border-radius: 10px;
+    margin-top: 10px;
+}
+
+.word button {
+    width: 48%;
+    margin-right: 1%;
+}
+
+.hidden { display: none; }
+
+.center { text-align: center; }
+
+.big-word {
+    font-size: 34px;
+    color: #60a5fa;
+    font-weight: bold;
+    margin: 25px 0;
+}
+
+.small {
+    color: #b5c2d4;
+    font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>WordBox</h1>
+<p class="center small">Запоминай английские слова!</p>
+
+<div id="home">
+
+<div class="panel">
+<h3>Добавить новое слово</h3>
+
+<input id="english" placeholder="Английское слово">
+<input id="translation" placeholder="Перевод">
+
+<button onclick="addWord()" style="width:100%">
+Добавить слово
+</button>
+</div>
+
+<h3>Мои ящики</h3>
+<div id="boxes"></div>
+
+<div class="panel">
+<h3>Мои слова</h3>
+<div id="wordList"></div>
+</div>
+
+</div>
+
+<div id="study" class="hidden">
+
+<button class="secondary" onclick="goHome()">
+← Назад
+</button>
+
+<div class="panel center">
+
+<h3 id="boxTitle">Ящик 1</h3>
+
+<div class="big-word" id="question"></div>
+
+<input id="answer" placeholder="Напиши перевод">
+
+<button onclick="checkAnswer()" style="width:100%">
+Проверить ответ
+</button>
+
+<p id="result"></p>
+
+</div>
+</div>
+
+<script>
+
+let words = JSON.parse(
+localStorage.getItem("wordbox_words")
+) || [];
+
+let currentWord = null;
+let currentBox = 1;
+
+const intervals = [0, 1, 4, 10, 30];
+
+function save() {
+    localStorage.setItem(
+        "wordbox_words",
+        JSON.stringify(words)
+    );
+}
+
+function addWord() {
+
+    let en = document.getElementById("english").value.trim();
+    let ru = document.getElementById("translation").value.trim();
+
+    if (!en || !ru) {
+        alert("Заполни оба поля!");
+        return;
+    }
+
+    let duplicate = words.some(
+        w => w.english.toLowerCase() === en.toLowerCase()
+    );
+
+    if (duplicate) {
+        alert("Такое английское слово уже существует!");
+        return;
+    }
+
+    words.push({
+        id: Date.now() + Math.random(),
+        english: en,
+        translation: ru,
+        level: 1,
+        nextDate: Date.now()
+    });
+
+    save();
+
+    document.getElementById("english").value = "";
+    document.getElementById("translation").value = "";
+
+    showHome();
+    alert("Слово добавлено!");
+}
+
+function showHome() {
+
+    let html = "";
+
+    for (let i = 1; i <= 5; i++) {
+
+        let count = words.filter(w => w.level === i).length;
+
+        html += `
+        <div class="box">
+            <h3>Ящик ${i}</h3>
+            <p>Всего слов: ${count}</p>
+            <button onclick="openBox(${i})">
+                Открыть ящик
+            </button>
+        </div>`;
+    }
+
+    document.getElementById("boxes").innerHTML = html;
+
+    showWordList();
+}
+
+function showWordList() {
+
+    let html = "";
+
+    words.forEach(w => {
+
+        html += `
+        <div class="word">
+            <b>${escapeHTML(w.english)}</b>
+            <br>
+            ${escapeHTML(w.translation)}
+            <p class="small">Ящик ${w.level}</p>
+
+            <button onclick="editWord(${JSON.stringify(w.id)})">
+                Изменить
+            </button>
+
+            <button class="danger"
+                onclick="deleteWord(${JSON.stringify(w.id)})">
+                Удалить
+            </button>
+        </div>`;
+    });
+
+    if (words.length === 0) {
+        html = "<p>Пока нет слов.</p>";
+    }
+
+    document.getElementById("wordList").innerHTML = html;
+}
+
+function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, c => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[c]);
+}
+
+function editWord(id) {
+
+    let w = words.find(x => x.id === id);
+    if (!w) return;
+
+    let en = prompt("Измени английское слово:", w.english);
+    if (en === null) return;
+
+    let ru = prompt("Измени перевод:", w.translation);
+    if (ru === null) return;
+
+    en = en.trim();
+    ru = ru.trim();
+
+    if (!en || !ru) {
+        alert("Поля не должны быть пустыми!");
+        return;
+    }
+
+    let duplicate = words.some(
+        x => x.id !== id &&
+        x.english.toLowerCase() === en.toLowerCase()
+    );
+
+    if (duplicate) {
+        alert("Такое слово уже существует!");
+        return;
+    }
+
+    w.english = en;
+    w.translation = ru;
+
+    save();
+    showHome();
+}
+
+function deleteWord(id) {
+
+    if (!confirm("Удалить это слово?")) return;
+
+    words = words.filter(w => w.id !== id);
+
+    save();
+    showHome();
+}
+
+function openBox(level) {
+
+    currentBox = level;
+
+    let available = words.filter(w =>
+        w.level === level &&
+        w.nextDate <= Date.now()
+    );
+
+    if (available.length === 0) {
+
+        let all = words.filter(w => w.level === level);
+
+        if (all.length === 0) {
+            alert("В этом ящике пока нет слов!");
+        } else {
+            let next = Math.min(...all.map(w => w.nextDate));
+            alert("Пока нет слов для повторения. Следующее: " +
+                new Date(next).toLocaleString("ru-RU"));
+        }
+
+        return;
+    }
+
+    currentWord = available[
+        Math.floor(Math.random() * available.length)
+    ];
+
+    document.getElementById("home").classList.add("hidden");
+    document.getElementById("study").classList.remove("hidden");
+
+    document.getElementById("boxTitle").textContent =
+        "Ящик " + level;
+
+    document.getElementById("question").textContent =
+        currentWord.english;
+
+    document.getElementById("answer").value = "";
+    document.getElementById("result").textContent = "";
+}
+
+function checkAnswer() {
+
+    if (!currentWord) return;
+
+    let answer = document.getElementById("answer")
+        .value.trim().toLowerCase();
+
+    if (!answer) {
+        alert("Напиши перевод!");
+        return;
+    }
+
+    let result = document.getElementById("result");
+
+    if (answer === currentWord.translation.trim().toLowerCase()) {
+
+        if (currentWord.level < 5) {
+            currentWord.level++;
+        }
+
+        let days = intervals[currentWord.level - 1];
+
+        currentWord.nextDate =
+            Date.now() + days * 24 * 60 * 60 * 1000;
+
+        result.textContent =
+            "Правильно! Слово перешло в ящик " +
+            currentWord.level;
+
+        result.style.color = "#4ade80";
+
+    } else {
+
+        currentWord.level = 1;
+        currentWord.nextDate = Date.now();
+
+        result.textContent =
+            "Неправильно! Правильный ответ: " +
+            currentWord.translation +
+            ". Слово вернулось в первый ящик.";
+
+        result.style.color = "#f87171";
+    }
+
+    save();
+
+    currentWord = null;
+}
+
+function goHome() {
+
+    currentWord = null;
+
+    document.getElementById("study").classList.add("hidden");
+    document.getElementById("home").classList.remove("hidden");
+
+    showHome();
+}
+
+showHome();
+
+</script>
+
+</body>
+</html>
